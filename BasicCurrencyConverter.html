@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GlobalX | Modern Currency</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#0f172a',
+                        accent: '#38bdf8',
+                        glass: 'rgba(15, 23, 42, 0.65)'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;700&display=swap');
+        
+        body {
+            background: radial-gradient(circle at top, #1e293b 0%, #0f172a 100%);
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            color: white;
+        }
+
+        #canvas-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+        }
+
+        .glass-card {
+            background: var(--tw-color-glass);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .glass-card.highlight {
+            border-color: #38bdf8;
+            box-shadow: 0 0 30px rgba(56, 189, 248, 0.2);
+        }
+
+        .pin-label {
+            position: absolute;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transition: opacity 0.3s ease, transform 0.1s ease;
+            z-index: 5;
+        }
+
+        .pin-dot {
+            width: 8px;
+            height: 8px;
+            background: #38bdf8;
+            border-radius: 50%;
+            box-shadow: 0 0 15px #38bdf8, 0 0 30px #38bdf8;
+            transition: all 0.3s ease;
+        }
+
+        .pin-text {
+            margin-bottom: 8px;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 4px 10px;
+            border-radius: 6px;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            white-space: nowrap;
+            border: 1px solid rgba(56, 189, 248, 0.3);
+            text-transform: uppercase;
+            transition: all 0.3s ease;
+        }
+
+        .pin-label.hovered {
+            z-index: 20;
+        }
+        
+        .pin-label.hovered .pin-text {
+            background: rgba(56, 189, 248, 0.2);
+            border-color: #38bdf8;
+            transform: scale(1.15) translateY(-5px);
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.4);
+            color: #fff;
+        }
+
+        .pin-label.hovered .pin-dot {
+            transform: scale(1.8);
+            background: #fff;
+            box-shadow: 0 0 25px #fff, 0 0 50px #38bdf8;
+        }
+
+        input::-webkit-outer-spin-button,
+        input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+    </style>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div class="relative z-10 min-h-screen flex flex-col items-center p-6 pointer-events-none">
+        <nav class="w-full flex justify-between items-center mb-12 pointer-events-auto">
+            <div class="flex items-center gap-2 font-bold text-xl tracking-tighter">
+                <div class="w-8 h-8 bg-accent rounded-lg flex items-center justify-center shadow-[0_0_20px_rgba(56,189,248,0.5)]">
+                    <span class="text-primary text-xs">GX</span>
+                </div>
+                GLOBAL<span class="text-accent">X</span>
+            </div>
+        </nav>
+
+        <main class="flex-grow flex flex-col items-center justify-start pt-10 text-center pointer-events-auto">
+            <h1 class="text-5xl md:text-6xl font-extrabold mb-4 tracking-tight">
+                Global <span class="text-accent">Exchange</span>
+            </h1>
+            <p class="text-slate-400 mb-12 max-w-sm">Seamless conversion across the world's major financial hubs.</p>
+
+            <div id="converter-card" class="glass-card rounded-[2.5rem] p-8 w-full max-w-md">
+                <div class="space-y-4">
+                    <div class="bg-white/5 rounded-2xl p-4 text-left border border-white/5 focus-within:border-accent/50 transition-colors">
+                        <span class="text-[10px] font-bold uppercase text-slate-500 block mb-1">From Amount</span>
+                        <div class="flex justify-between items-center">
+                            <select id="from-currency" class="bg-transparent font-bold text-xl outline-none cursor-pointer pr-4"></select>
+                            <input type="number" id="amount" value="1000" class="bg-transparent text-right text-2xl font-bold outline-none w-1/2 text-accent">
+                        </div>
+                    </div>
+
+                    <div class="flex justify-center -my-2 relative z-20">
+                        <button id="swap-btn" class="bg-accent text-primary p-3 rounded-full hover:scale-110 active:scale-95 transition-transform shadow-lg">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4"></path></svg>
+                        </button>
+                    </div>
+
+                    <div class="bg-white/5 rounded-2xl p-4 text-left border border-white/5">
+                        <span class="text-[10px] font-bold uppercase text-slate-500 block mb-1">To Estimated</span>
+                        <div class="flex justify-between items-center">
+                            <select id="to-currency" class="bg-transparent font-bold text-xl outline-none cursor-pointer pr-4"></select>
+                            <div id="result" class="text-right text-2xl font-bold text-white">0.00</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-6 pt-6 border-t border-white/10 flex justify-between items-center text-[11px] text-slate-500 uppercase font-bold tracking-widest">
+                    <div id="rate-display">1 USD = 0.92 EUR</div>
+                    <div class="flex items-center gap-2">
+                        <div class="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse"></div>
+                        Live Network
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.fog = new THREE.FogExp2(0x0f172a, 0.015);
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableZoom = false;
+        controls.enablePan = false;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 0.6;
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+
+        const ambientLight = new THREE.AmbientLight(0x404040, 2);
+        scene.add(ambientLight);
+        const pointLight = new THREE.PointLight(0x38bdf8, 2, 100);
+        pointLight.position.set(20, 20, 20);
+        scene.add(pointLight);
+
+        const bgGroup = new THREE.Group();
+        scene.add(bgGroup);
+
+        const ringGeo1 = new THREE.TorusGeometry(32, 0.02, 16, 100);
+        const ringMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.15 });
+        const ring1 = new THREE.Mesh(ringGeo1, ringMat);
+        ring1.rotation.x = Math.PI / 2 + 0.1;
+        bgGroup.add(ring1);
+
+        const ringGeo2 = new THREE.TorusGeometry(40, 0.05, 16, 100);
+        const ringMat2 = new THREE.LineDashedMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.2, dashSize: 0.5, gapSize: 2 });
+        const ring2 = new THREE.LineSegments(new THREE.WireframeGeometry(ringGeo2), ringMat2);
+        ring2.rotation.x = Math.PI / 2 - 0.2;
+        ring2.computeLineDistances();
+        bgGroup.add(ring2);
+
+        const crystalGeo = new THREE.OctahedronGeometry(1, 0);
+        const crystalMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true, transparent: true, opacity: 0.2 });
+        const crystals = [];
+
+        for (let i = 0; i < 100; i++) {
+            const crystal = new THREE.Mesh(crystalGeo, crystalMat);
+            
+            crystal.position.set(
+                (Math.random() - 0.5) * 150,
+                (Math.random() - 0.5) * 100,
+                -40 - Math.random() * 80 
+            );
+            
+            crystal.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
+            
+            const scale = Math.random() * 1.5 + 0.5;
+            crystal.scale.set(scale, scale, scale);
+            
+            crystal.userData = {
+                rotSpeedX: (Math.random() - 0.5) * 0.02,
+                rotSpeedY: (Math.random() - 0.5) * 0.02,
+                floatSpeed: Math.random() * 0.02 + 0.01,
+                floatOffset: Math.random() * Math.PI * 2
+            };
+            
+            bgGroup.add(crystal);
+            crystals.push(crystal);
+        }
+
+        const radius = 18;
+        const globeGroup = new THREE.Group();
+
+        const coreGeo = new THREE.IcosahedronGeometry(radius * 0.98, 5);
+        const coreMat = new THREE.MeshStandardMaterial({
+            color: 0x080c16,
+            roughness: 0.5,
+            metalness: 0.8
+        });
+        const core = new THREE.Mesh(coreGeo, coreMat);
+        globeGroup.add(core);
+
+        const wireGeo = new THREE.IcosahedronGeometry(radius, 4);
+        const wireMat = new THREE.LineBasicMaterial({
+            color: 0x38bdf8,
+            transparent: true,
+            opacity: 0.15
+        });
+        const wireframe = new THREE.LineSegments(new THREE.WireframeGeometry(wireGeo), wireMat);
+        globeGroup.add(wireframe);
+
+        const pointsMat = new THREE.PointsMaterial({
+            color: 0x38bdf8,
+            size: 0.15,
+            transparent: true,
+            opacity: 0.8
+        });
+        const points = new THREE.Points(wireGeo, pointsMat);
+        globeGroup.add(points);
+
+        scene.add(globeGroup);
+        camera.position.z = 45;
+
+        const locations = [
+            { name: "New York", lat: 40.71, lon: -74.00, currency: "USD" },
+            { name: "London", lat: 51.50, lon: -0.12, currency: "GBP" },
+            { name: "Frankfurt", lat: 50.11, lon: 8.68, currency: "EUR" },
+            { name: "Tokyo", lat: 35.67, lon: 139.65, currency: "JPY" },
+            { name: "Sydney", lat: -33.86, lon: 151.20, currency: "AUD" },
+            { name: "Dubai", lat: 25.20, lon: 55.27, currency: "AED" },
+            { name: "Singapore", lat: 1.35, lon: 103.81, currency: "SGD" }
+        ];
+
+        const pinElements = [];
+        const hitboxes = [];
+
+        locations.forEach(loc => {
+            const el = document.createElement('div');
+            el.className = 'pin-label';
+            el.innerHTML = `<div class="pin-text">${loc.name}</div><div class="pin-dot"></div>`;
+            container.appendChild(el);
+
+            const phi = (90 - loc.lat) * (Math.PI / 180);
+            const theta = (loc.lon + 180) * (Math.PI / 180);
+            const pos = new THREE.Vector3(
+                -(radius * Math.sin(phi) * Math.cos(theta)),
+                radius * Math.cos(phi),
+                radius * Math.sin(phi) * Math.sin(theta)
+            );
+
+            const hitGeo = new THREE.SphereGeometry(1.5, 8, 8);
+            const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+            const hitMesh = new THREE.Mesh(hitGeo, hitMat);
+            hitMesh.position.copy(pos);
+            hitMesh.userData = { name: loc.name, currency: loc.currency, element: el };
+            
+            globeGroup.add(hitMesh);
+            hitboxes.push(hitMesh);
+
+            pinElements.push({ element: el, position: pos });
+        });
+
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        let hoveredPin = null;
+
+        window.addEventListener('mousemove', (event) => {
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update();
+
+            const time = Date.now() * 0.001;
+
+            ring1.rotation.z -= 0.001;
+            ring2.rotation.z += 0.0005;
+
+            crystals.forEach(crystal => {
+                crystal.rotation.x += crystal.userData.rotSpeedX;
+                crystal.rotation.y += crystal.userData.rotSpeedY;
+                crystal.position.y += Math.sin(time * crystal.userData.floatSpeed + crystal.userData.floatOffset) * 0.03;
+            });
+
+            bgGroup.position.x += (mouse.x * 5 - bgGroup.position.x) * 0.05;
+            bgGroup.position.y += (mouse.y * 5 - bgGroup.position.y) * 0.05;
+
+            raycaster.setFromCamera(mouse, camera);
+            const intersects = raycaster.intersectObjects(hitboxes);
+
+            if (intersects.length > 0) {
+                const hit = intersects[0].object;
+                
+                const camDist = camera.position.distanceTo(globeGroup.position);
+                if (intersects[0].distance < camDist) {
+                    if (hoveredPin !== hit) {
+                        if (hoveredPin) hoveredPin.userData.element.classList.remove('hovered');
+                        hoveredPin = hit;
+                        hoveredPin.userData.element.classList.add('hovered');
+                        controls.autoRotateSpeed = 0.1;
+                        document.body.style.cursor = 'pointer';
+                    }
+                }
+            } else {
+                if (hoveredPin) {
+                    hoveredPin.userData.element.classList.remove('hovered');
+                    hoveredPin = null;
+                    controls.autoRotateSpeed = 0.6;
+                    document.body.style.cursor = 'default';
+                }
+            }
+
+            const tempV = new THREE.Vector3();
+            const cameraPosition = new THREE.Vector3();
+            camera.getWorldPosition(cameraPosition);
+
+            pinElements.forEach(pin => {
+                tempV.copy(pin.position);
+                tempV.applyMatrix4(globeGroup.matrixWorld);
+
+                const distanceToCamera = tempV.distanceTo(cameraPosition);
+                const isBehind = distanceToCamera > cameraPosition.distanceTo(globeGroup.position); 
+
+                if (isBehind) {
+                    pin.element.style.opacity = '0';
+                    pin.element.style.pointerEvents = 'none';
+                } else {
+                    pin.element.style.opacity = '1';
+                    tempV.project(camera);
+                    const x = (tempV.x * 0.5 + 0.5) * window.innerWidth;
+                    const y = (tempV.y * -0.5 + 0.5) * window.innerHeight;
+                    pin.element.style.transform = `translate(-50%, -100%) translate(${x}px, ${y}px)`;
+                }
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        const rates = { "USD": 1, "EUR": 0.92, "GBP": 0.79, "JPY": 150.2, "AUD": 1.53, "AED": 3.67, "SGD": 1.34 };
+        const fromSel = document.getElementById('from-currency');
+        const toSel = document.getElementById('to-currency');
+        const amountIn = document.getElementById('amount');
+        const resOut = document.getElementById('result');
+
+        Object.keys(rates).forEach(c => {
+            fromSel.add(new Option(c, c));
+            toSel.add(new Option(c, c));
+        });
+
+        fromSel.value = "USD"; toSel.value = "EUR";
+
+        function convert() {
+            const val = (amountIn.value / rates[fromSel.value]) * rates[toSel.value];
+            resOut.innerText = val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            document.getElementById('rate-display').innerText = `1 ${fromSel.value} = ${(rates[toSel.value]/rates[fromSel.value]).toFixed(4)} ${toSel.value}`;
+        }
+
+        [fromSel, toSel, amountIn].forEach(el => el.addEventListener('input', convert));
+        document.getElementById('swap-btn').onclick = () => {
+            [fromSel.value, toSel.value] = [toSel.value, fromSel.value];
+            convert();
+        };
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        convert();
+    </script>
+</body>
+</html>
